@@ -14,7 +14,14 @@ def detect_spots(gray, valid, thresh_pct=4.0):
         w = np.clip(d[y0:y + 4, x0:x + 4], 0, None)
         Y, X = np.indices(w.shape)
         pts.append((x0 + (w * X).sum() / w.sum(), y0 + (w * Y).sum() / w.sum()))
-    return np.array(pts).reshape(-1, 2)
+    # merge multiple maxima on one broad or streaked spot (brightest first)
+    pts.sort(key=lambda p: -d[int(round(p[1])), int(round(p[0]))])
+    sep = max(8, 0.018 * max(gray.shape))
+    merged = []
+    for p in pts:
+        if all(np.hypot(p[0] - q[0], p[1] - q[1]) > sep for q in merged):
+            merged.append(p)
+    return np.array(merged).reshape(-1, 2)
 
 
 def fit_lattice(pts, centre, tol=0.15):
