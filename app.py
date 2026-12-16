@@ -13,6 +13,8 @@ from scipy.optimize import curve_fit
 from scipy.signal import find_peaks, savgol_filter
 from scipy.sparse.linalg import spsolve
 
+import spot_mode as sm
+
 # ----------------------------------------------------------------------------
 # Core functions
 # ----------------------------------------------------------------------------
@@ -230,7 +232,7 @@ def ring_ratio_analysis(R):
                      if (h, k, l) != (0, 0, 0) and _allowed(kind, h, k, l)})
         Ns = np.array(Ns[:25], float)
         best = (np.inf, None, None, 0)
-        for skip in range(0, min(2, len(R_all) - 2)):
+        for skip in range(0, max(1, min(2, len(R_all) - 2))):
             R = R_all[skip:]
             for s in range(min(3, len(Ns))):
                 pred = (R / R[0]) ** 2 * Ns[s]
@@ -316,12 +318,22 @@ def main():
     if src is None:
         st.info("Upload an image to begin.")
         return
-    arr = cv2.imdecode(np.frombuffer(src.getvalue(), np.uint8), cv2.IMREAD_COLOR)
-    arr = cv2.cvtColor(arr, cv2.COLOR_BGR2RGB)
+    arr = cv2.imdecode(np.frombuffer(src.getvalue(), np.uint8), cv2.IMREAD_UNCHANGED)
+    if arr is None:
+        st.error("Could not read this image.")
+        return
+    if arr.dtype != np.uint8:  # 16/32-bit TIFF: rescale for processing
+        a = np.nan_to_num(arr.astype(np.float64))
+        lo, hi = np.percentile(a, (0.1, 99.9))
+        arr = (np.clip((a - lo) / max(hi - lo, 1e-12), 0, 1) * 255).astype(np.uint8)
+    if arr.ndim == 2:
+        arr = cv2.cvtColor(arr, cv2.COLOR_GRAY2RGB)
+    else:
+        arr = cv2.cvtColor(arr[..., :3], cv2.COLOR_BGR2RGB)
     H0, W0 = arr.shape[:2]
 
-    t_img, t_cal, t_cen, t_mask, t_prof, t_id, t_exp = st.tabs(
-        ["Image", "Calibrate", "Centre", "Mask", "Profile", "Identify", "Export"])
+    t_img, t_cal, t_cen, t_mask, t_prof, t_id, t_exp, t_spot = st.tabs(
+        ["Image", "Calibrate", "Centre", "Mask", "Profile", "Identify", "Export", "Spots"])
 
     # ---- Image / crop
     with t_img:
@@ -488,6 +500,44 @@ def main():
                     st.caption(f"Refined lattice parameter a = {np.mean(aa):.3f} Å (reference {a0} Å)")
                 if ref_tbl is None and n_ok:
                     ref_tbl = m
+
+    # ---- Spot patterns
+    with t_spot:
+        st.write("For single-crystal patterns. Set calibration, centre and masks first (mask the beam stop and text).")
+        thr = st.slider("Spot threshold (% of strongest)", 1.0, 30.0, 4.0, 0.5)
+        tl = st.slider("Length tolerance (%)", 1.0, 10.0, 5.0, 0.5)
+        ta = st.slider("Angle tolerance (deg)", 1.0, 6.0, 3.0, 0.5)
+        try:
+            pts = sm.detect_spots(gray, valid, thr)
+            B, c0, ok = sm.fit_lattice(pts, (cx, cy))
+            m1, m2, ang = sm.cell(B / px_per_nm1)
+            show = disp_rgb.copy()
+            for p, good in zip(pts, ok):
+                cv2.circle(show, (int(round(p[0])), int(round(p[1]))), max(4, w // 80),
+                           (0, 255, 120) if good else (255, 80, 80), 1)
+            for vec in B:
+                cv2.arrowedLine(show, tuple(map(int, c0)), tuple(map(int, c0 + vec)), (255, 255, 0), 1)
+            st.image(show, caption="Green = on lattice, red = unexplained", use_container_width=True)
+            st.write(f"{ok.sum()}/{len(ok)} spots on lattice · d1 = {k_conv / m1:.4f} nm · "
+                     f"d2 = {k_conv / m2:.4f} nm · angle = {ang:.1f}°")
+            lib = sm.library()
+            picks = st.multiselect("Phases to test", list(lib), default=list(lib))
+            cands = {n: lib[n]() for n in picks}
+            up_cif = st.file_uploader("Add a CIF", type=["cif"], key="spot_cif")
+            if up_cif is not None:
+                from pymatgen.core import Structure
+                cands["CIF"] = Structure.from_str(up_cif.getvalue().decode(), fmt="cif")
+            for name, s_ in cands.items():
+                res = sm.match_zones(s_, (m1 / k_conv, m2 / k_conv, ang), tl, ta)
+                n_fit = sum(r["fits calibration"] for r in res)
+                st.markdown(f"**{name}**: {n_fit} zone(s) fit; {len(res) - n_fit} match in shape only")
+                if res:
+                    st.dataframe(pd.DataFrame(res[:5]), use_container_width=True, hide_index=True)
+            st.caption("A shape-only match needs the calibration to be wrong by the listed factor.")
+        except ImportError:
+            st.error("Spot matching needs pymatgen: pip install pymatgen")
+        except Exception as e:
+            st.warning(f"Spot analysis failed: {e}")
 
     # ---- Export
     with t_exp:
