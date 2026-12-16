@@ -330,6 +330,11 @@ def main():
         arr = cv2.cvtColor(arr, cv2.COLOR_GRAY2RGB)
     else:
         arr = cv2.cvtColor(arr[..., :3], cv2.COLOR_BGR2RGB)
+    if max(arr.shape[:2]) > 2048:  # limit memory use on hosted servers
+        f = 2048 / max(arr.shape[:2])
+        arr = cv2.resize(arr, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+        st.info(f"Large image resized by {f:.3f}. Scale bar length must be in resized pixels "
+                f"(original pixels x {f:.3f}).")
     H0, W0 = arr.shape[:2]
 
     t_img, t_cal, t_cen, t_mask, t_prof, t_id, t_exp, t_spot = st.tabs(
@@ -507,7 +512,10 @@ def main():
         thr = st.slider("Spot threshold (% of strongest)", 1.0, 30.0, 4.0, 0.5)
         tl = st.slider("Length tolerance (%)", 1.0, 10.0, 5.0, 0.5)
         ta = st.slider("Angle tolerance (deg)", 1.0, 6.0, 3.0, 0.5)
+        run = st.checkbox("Run spot analysis", value=False)
         try:
+            if not run:
+                raise StopIteration
             pts = sm.detect_spots(gray, valid, thr)
             B, c0, ok = sm.fit_lattice(pts, (cx, cy))
             m1, m2, ang = sm.cell(B / px_per_nm1)
@@ -534,6 +542,8 @@ def main():
                 if res:
                     st.dataframe(pd.DataFrame(res[:5]), width='stretch', hide_index=True)
             st.caption("A shape-only match needs the calibration to be wrong by the listed factor.")
+        except StopIteration:
+            pass
         except ImportError:
             st.error("Spot matching needs pymatgen: pip install pymatgen")
         except Exception as e:
