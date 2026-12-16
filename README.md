@@ -1,46 +1,24 @@
-# SAED Ring & Spot Pattern Analyzer
+# SAED Ring Pattern Analyser (MVP)
 
-A modular, production-ready Streamlit application for TEM Selected Area Electron Diffraction (SAED) quantitative pattern analysis.
-
-## Key Features
-
-1. **Image Upload & Interactive Cropping**:
-   - Supports PNG, JPG, TIFF, and DigitalMicrograph `.dm3`/`.dm4` file reading.
-   - Interactive percentile contrast stretching, gamma correction, color inversion, and ROI cropping.
-2. **Sub-pixel Auto-Centering**:
-   - Direct beam center detection using circular Hough transform, intensity centroid (weighted center of mass), and smoothed maximum intensity peak.
-   - Interactive coordinate fine-tuning with concentric guide overlays.
-3. **Full Pattern Analysis**:
-   - Azimuthally integrated radial profile $I(r)$ calculation.
-   - Sector/wedge integration to omit beam-stop artifacts.
-   - Rolling ball diffuse background subtraction.
-   - Peak detection with sub-pixel parabolic peak interpolation.
-   - Accurate calculation of reciprocal radii $q$ ($\text{nm}^{-1}$), interplanar $d$-spacings ($\text{Å}$ and $\text{nm}$), FWHM, and intensities.
-4. **CIF Database & Crystal Phase Matching**:
-   - Parses local `.cif` crystallographic files using `pymatgen` or `gemmi`, with a robust built-in pure Python fallback parser.
-   - Comprehensive reference library for standard materials:
-     - Metals & Semiconductors: Gold (Au), Aluminum (Al), Silver (Ag), Silicon (Si).
-     - Iron & Iron Oxides: $\alpha$-Fe (Ferrite BCC), Hematite ($\alpha$-$\text{Fe}_2\text{O}_3$), Maghemite ($\gamma$-$\text{Fe}_2\text{O}_3$), Magnetite ($\text{Fe}_3\text{O}_4$).
-     - Mixed Spinel Oxides: Chromite spinel ($\text{FeCr}_2\text{O}_4$), Trevorite/Nickel ferrite ($\text{NiFe}_2\text{O}_4$), Cobalt ferrite ($\text{CoFe}_2\text{O}_4$), and Anatase ($\text{TiO}_2$).
-   - Computes theoretical reflections $(hkl)$, $d$-spacings, and relative intensities.
-   - Automated matching of experimental rings to candidate crystal structures within customizable percentage error tolerances.
-   - Theoretical reflection stick-pattern overlay on 1D radial profiles.
-5. **Publication Report Generator**:
-   - Compiles analysis into a publication-ready summary table showing measured $d$-spacings, calculated $d$-spacings, relative error (%), indexed $(hkl)$ planes, and theoretical reflection intensities.
-   - Interactive microscope metadata inputs: accelerating voltage ($\text{kV}$), camera length ($\text{mm}$), calibration reference standard, and zone axis / pattern geometry.
-   - Copy-pasteable Markdown table and LaTeX table (`booktabs` syntax) generation and one-click download.
-   - Formatted publication paragraph summarizing phase identification and zone axis indexing ready for manuscript results or methodology sections.
-6. **Data & Report Export**:
-   - Download radial profiles (CSV), ring metrics (CSV), phase identification matches (CSV), and comprehensive summary reports (JSON).
-
-## Installation
-
-```bash
-pip install -r requirements.txt
+## Install and run
 ```
-
-## Running the App
-
-```bash
+pip install -r requirements.txt
 streamlit run app.py
 ```
+Opens at http://localhost:8501.
+Phone on same Wi-Fi: `streamlit run app.py --server.address 0.0.0.0`, then open `http://<computer-IP>:8501`.
+
+## Workflow (tabs)
+1. **Image**: upload; crop to ONE pattern (e.g. panel b only).
+2. **Calibrate**: scale bar length in px and its value (e.g. 105 px = 5 1/nm).
+3. **Centre**: enter the direct-beam x,y (cropped-image px), nudge with arrows, or press Auto-centre.
+4. **Mask**: exclude the bright centre (inner radius), the beam stop (angular sector or polygon), and text/scale bar (rectangles).
+5. **Profile**: ring detection; adjust prominence if rings are missed or noise is picked.
+6. **Identify**: ring-ratio check (SC/BCC/FCC/diamond) and phase matching (cubic library, ZnO, CdS, TiO2, graphite, or CIF upload).
+7. **Export**: CSV, annotated PNG, settings JSON.
+
+## Tips for pattern b
+- Crop to the right-hand panel; mark the "5 1/nm" bar, the camera icon, and the beam-stop wedge as masked.
+- The beam stop points right from the centre: enable the sector mask, about -25 to 25 degrees.
+- Measure the scale bar length in px on the cropped image, as the crop does not rescale it.
+- Ring patterns are ambiguous: use the ranked results as guidance, and confirm with EDS/XRD.
