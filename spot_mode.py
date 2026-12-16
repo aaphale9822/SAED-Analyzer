@@ -18,26 +18,36 @@ def detect_spots(gray, valid, thresh_pct=4.0):
 
 
 def fit_lattice(pts, centre, tol=0.15):
-    """Return (B [2x2, rows = basis px], centre, inlier mask)."""
-    v = pts - np.asarray(centre)
-    r = np.linalg.norm(v, axis=1)
-    short = [i for i in np.argsort(r) if r[i] > 8][:14]
+    """Fit from spot-to-spot vectors, so a poorly placed centre cannot spoil the basis.
+    Returns (B [2x2, rows = basis px], centre, inlier mask)."""
+    if len(pts) < 6:
+        raise ValueError("Need at least 6 spots.")
+    centre = np.asarray(centre, float)
     fits = []
-    for i, j in itertools.combinations(short, 2):
-        B = v[[i, j]]
-        area = abs(np.linalg.det(B))
-        if area < 0.3 * r[i] * r[j]:
-            continue
-        h = np.linalg.solve(B.T, v.T).T
-        ok = np.abs(h - np.round(h)).max(1) < tol
-        fits.append((ok.sum(), area, B, ok))
+    for k in np.argsort(np.linalg.norm(pts - centre, axis=1))[:8]:  # anchor spot
+        v = pts - pts[k]
+        r = np.linalg.norm(v, axis=1)
+        near = [i for i in np.argsort(r) if r[i] > 8][:10]
+        for i, j in itertools.combinations(near, 2):
+            B = v[[i, j]]
+            area = abs(np.linalg.det(B))
+            if area < 0.3 * r[i] * r[j]:
+                continue
+            h = np.linalg.solve(B.T, v.T).T
+            ok = np.abs(h - np.round(h)).max(1) < tol
+            fits.append((ok.sum(), area, k, B, ok))
     if not fits:
         raise ValueError("Could not find two independent spot vectors.")
     most = max(f[0] for f in fits)
-    _, _, B, ok = max((f for f in fits if f[0] >= 0.85 * most), key=lambda f: f[1])
-    A = np.c_[np.round(np.linalg.solve(B.T, v[ok].T).T), np.ones(ok.sum())]
-    c = np.linalg.lstsq(A, pts[ok], rcond=None)[0]
-    return reduce_basis(c[0], c[1]), c[2], ok
+    _, _, k, B, ok = max((f for f in fits if f[0] >= 0.9 * most), key=lambda f: f[1])
+    for _ in range(3):  # least-squares refinement
+        h = np.round(np.linalg.solve(B.T, (pts - pts[k]).T).T)
+        c = np.linalg.lstsq(np.c_[h[ok], np.ones(ok.sum())], pts[ok], rcond=None)[0]
+        B, origin = c[:2], c[2]
+        h = np.linalg.solve(B.T, (pts - origin).T).T
+        ok = np.abs(h - np.round(h)).max(1) < tol
+    origin = origin + np.round(np.linalg.solve(B.T, centre - origin)) @ B  # lattice point at beam
+    return reduce_basis(B[0], B[1]), origin, ok
 
 
 def reduce_basis(a, b):
