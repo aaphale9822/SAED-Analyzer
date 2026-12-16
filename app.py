@@ -353,7 +353,7 @@ def main():
     disp8 = (255 * (gray / max(gray.max(), 1)) ** gamma).clip(0, 255).astype(np.uint8)
     disp_rgb = cv2.cvtColor(disp8, cv2.COLOR_GRAY2RGB)
     with t_img:
-        st.image(disp_rgb, caption="Cropped pattern", use_container_width=True)
+        st.image(disp_rgb, caption="Cropped pattern", width='stretch')
 
     # ---- Calibration
     with t_cal:
@@ -405,10 +405,10 @@ def main():
         st.rerun()
 
     with t_cen:
-        st.image(draw_overlay(disp_rgb, cx, cy, [], [], None), caption="Centre (red cross)", use_container_width=True)
+        st.image(draw_overlay(disp_rgb, cx, cy, [], [], None), caption="Centre (red cross)", width='stretch')
     with t_mask:
         st.image(draw_overlay(disp_rgb, cx, cy, [], [], valid), caption="Red = excluded from analysis",
-                 use_container_width=True)
+                 width='stretch')
 
     # ---- Profile
     with t_prof:
@@ -441,11 +441,11 @@ def main():
                             marker=dict(size=8, color="red"))
         fig.update_layout(xaxis_title="Radius (px)", yaxis_title="Intensity", height=380,
                           margin=dict(l=10, r=10, t=10, b=10), legend=dict(orientation="h"))
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width='stretch')
         if len(df) == 0:
             st.warning("No rings found. Lower the prominence or check the centre and masks.")
         else:
-            st.dataframe(df, use_container_width=True, hide_index=True)
+            st.dataframe(df, width='stretch', hide_index=True)
             st.caption("Spotty index = variation of intensity around the ring (higher = spottier, ~0.1-0.2 = smooth).")
             st.download_button("Download CSV", df.to_csv(index=False), "saed_rings.csv", "text/csv")
 
@@ -457,7 +457,7 @@ def main():
         else:
             st.subheader("Ring-ratio analysis")
             rr = ring_ratio_analysis(df["R (px)"].values)
-            st.dataframe(rr, use_container_width=True, hide_index=True)
+            st.dataframe(rr, width='stretch', hide_index=True)
             st.caption("Lowest error = best-fitting cubic lattice type (HCP and lower symmetry need a CIF/library match). "
                        "Ring patterns are ambiguous; treat this as a guide.")
 
@@ -491,7 +491,7 @@ def main():
                 m = match_rings(df["d (nm)"].values, refs, tol)
                 n_ok = int((m["hkl"] != "-").sum())
                 st.markdown(f"**{name}** — {n_ok}/{len(m)} rings matched")
-                st.dataframe(m.drop(columns="info"), use_container_width=True, hide_index=True)
+                st.dataframe(m.drop(columns="info"), width='stretch', hide_index=True)
                 if name in CUBIC_LIB and n_ok:
                     kind, a0 = CUBIC_LIB[name]
                     Nmap = {lab: N for N, lab, _ in cubic_reflections(kind, a0)}
@@ -517,7 +517,7 @@ def main():
                            (0, 255, 120) if good else (255, 80, 80), 1)
             for vec in B:
                 cv2.arrowedLine(show, tuple(map(int, c0)), tuple(map(int, c0 + vec)), (255, 255, 0), 1)
-            st.image(show, caption="Green = on lattice, red = unexplained", use_container_width=True)
+            st.image(show, caption="Green = on lattice, red = unexplained", width='stretch')
             st.write(f"{ok.sum()}/{len(ok)} spots on lattice · d1 = {k_conv / m1:.4f} nm · "
                      f"d2 = {k_conv / m2:.4f} nm · angle = {ang:.1f}°")
             lib = sm.library()
@@ -532,7 +532,7 @@ def main():
                 n_fit = sum(r["fits calibration"] for r in res)
                 st.markdown(f"**{name}**: {n_fit} zone(s) fit; {len(res) - n_fit} match in shape only")
                 if res:
-                    st.dataframe(pd.DataFrame(res[:5]), use_container_width=True, hide_index=True)
+                    st.dataframe(pd.DataFrame(res[:5]), width='stretch', hide_index=True)
             st.caption("A shape-only match needs the calibration to be wrong by the listed factor.")
         except ImportError:
             st.error("Spot matching needs pymatgen: pip install pymatgen")
@@ -544,7 +544,7 @@ def main():
         if len(df):
             labels = [f"{d:.3f}nm" for d in df["d (nm)"]]
             ov = draw_overlay(disp_rgb, cx, cy, df["R (px)"].values, labels, None)
-            st.image(ov, caption="Detected rings", use_container_width=True)
+            st.image(ov, caption="Detected rings", width='stretch')
             ok, buf = cv2.imencode(".png", cv2.cvtColor(ov, cv2.COLOR_RGB2BGR))
             st.download_button("Download annotated PNG", buf.tobytes(), "saed_overlay.png", "image/png")
             settings = dict(crop=[x0, y0, x1, y1], bar_px=bar_px, bar_val=bar_val, unit=bar_unit,
